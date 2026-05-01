@@ -79,11 +79,11 @@ function AuthPanel() {
     <main className="auth-shell">
       <section className="auth-story">
         <div className="brand-mark">SSO</div>
-        <p className="eyebrow">Internal identity gateway</p>
-        <h1>一次登录，内部系统无感通行。</h1>
-        <p className="lead">标准授权码 + PKCE 流程，本地账号密码只交给统一登录中心。业务应用只需要配置 client_id 和 redirect_uri。</p>
+        <p className="eyebrow">统一登录中心</p>
+        <h1>登录后即可访问内部应用。</h1>
+        <p className="lead">使用你的内部账号登录。登录成功后，已接入的应用会自动完成身份验证，无需重复输入密码。</p>
         <div className="trust-card">
-          <span>Redirect target</span>
+          <span>登录后返回</span>
           <strong>{returnTo}</strong>
         </div>
       </section>
@@ -94,7 +94,7 @@ function AuthPanel() {
           <button className={mode === "register" ? "active" : ""} onClick={() => setMode("register")} type="button">注册</button>
         </div>
         <h2>{mode === "login" ? "欢迎回来" : "创建内部账号"}</h2>
-        <p>{mode === "login" ? "使用你的内部账号继续访问业务系统。" : "第一个注册用户会自动成为管理员。"}</p>
+        <p>{mode === "login" ? "输入账号密码继续访问。" : "填写信息创建账号，邮箱将用于识别你的身份。"}</p>
         <form onSubmit={submit}>
           {mode === "register" && (
             <label>
@@ -104,7 +104,7 @@ function AuthPanel() {
           )}
           <label>
             用户名
-            <input required value={form.username} onChange={(event) => setForm({ ...form, username: event.target.value })} placeholder="username" />
+            <input required value={form.username} onChange={(event) => setForm({ ...form, username: event.target.value })} placeholder="user" />
           </label>
           {mode === "register" && (
             <label>
