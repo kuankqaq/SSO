@@ -84,6 +84,8 @@ npm run db:migrate
 npm run db:seed
 ```
 
+`npm run db:migrate` 使用 `prisma migrate deploy`，适合服务器部署环境，不需要数据库账号拥有 `CREATE DATABASE` 权限。
+
 ### 4. 启动服务
 
 SSO Server 会直接托管 SSO Web 构建产物，所以登录、注册、管理页和 API 都在 `6001` 一个服务里。
