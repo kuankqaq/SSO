@@ -1,0 +1,78 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+model User {
+  id           String              @id @default(cuid())
+  username     String              @unique
+  email        String              @unique
+  displayName  String
+  passwordHash String
+  role         UserRole            @default(USER)
+  isActive     Boolean             @default(true)
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+  sessions     Session[]
+  codes        AuthorizationCode[]
+  auditLogs    AuditLog[]          @relation("AuditActor")
+}
+
+model Client {
+  id                     String              @id @default(cuid())
+  clientId               String              @unique
+  clientSecretHash       String?
+  name                   String
+  redirectUris           String[]
+  allowedOrigins         String[]
+  postLogoutRedirectUris String[]
+  isActive               Boolean             @default(true)
+  createdAt              DateTime            @default(now())
+  updatedAt              DateTime            @updatedAt
+  codes                  AuthorizationCode[]
+}
+
+model AuthorizationCode {
+  id                  String    @id @default(cuid())
+  codeHash            String    @unique
+  clientId            String
+  userId              String
+  redirectUri         String
+  codeChallenge       String
+  codeChallengeMethod String
+  scope               String
+  expiresAt           DateTime
+  consumedAt          DateTime?
+  createdAt           DateTime  @default(now())
+  client              Client    @relation(fields: [clientId], references: [clientId])
+  user                User      @relation(fields: [userId], references: [id])
+}
+
+model Session {
+  id               String    @id @default(cuid())
+  userId           String
+  sessionTokenHash String    @unique
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  createdAt        DateTime  @default(now())
+  user             User      @relation(fields: [userId], references: [id])
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorUserId String?
+  action      String
+  targetType  String
+  targetId    String?
+  createdAt   DateTime @default(now())
+  actor       User?    @relation("AuditActor", fields: [actorUserId], references: [id])
+}
