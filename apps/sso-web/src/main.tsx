@@ -28,11 +28,43 @@ type AuditLog = {
   createdAt: string;
 };
 
+type ClientForm = {
+  clientId?: string;
+  name: string;
+  redirectUris: string[];
+  allowedOrigins: string[];
+  postLogoutRedirectUris: string[];
+  isActive: boolean;
+};
+
+const emptyClientForm: ClientForm = {
+  name: "",
+  redirectUris: [""],
+  allowedOrigins: [""],
+  postLogoutRedirectUris: [""],
+  isActive: true
+};
+
 const apiBase = import.meta.env.VITE_SSO_API_ORIGIN ?? window.location.origin;
 
 function getReturnTo() {
   const url = new URL(window.location.href);
   return url.searchParams.get("returnTo") ?? "/";
+}
+
+function compactUrls(values: string[]) {
+  return Array.from(new Set(values.map((value) => value.trim()).filter(Boolean)));
+}
+
+function toClientForm(client: Client): ClientForm {
+  return {
+    clientId: client.clientId,
+    name: client.name,
+    redirectUris: client.redirectUris.length ? client.redirectUris : [""],
+    allowedOrigins: client.allowedOrigins.length ? client.allowedOrigins : [""],
+    postLogoutRedirectUris: client.postLogoutRedirectUris.length ? client.postLogoutRedirectUris : [""],
+    isActive: client.isActive
+  };
 }
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
@@ -41,9 +73,57 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
     headers: { "content-type": "application/json", ...init?.headers },
     ...init
   });
-  const data = await response.json().catch(() => ({}));
+  const contentType = response.headers.get("content-type") ?? "";
+  const data = contentType.includes("application/json") ? await response.json().catch(() => ({})) : null;
+  if (!data) throw new Error(`API did not return JSON: ${response.status} ${response.statusText}`);
   if (!response.ok) throw new Error(data.error ?? "Request failed");
   return data;
+}
+
+function UrlListField({
+  label,
+  values,
+  placeholder,
+  required = false,
+  onChange
+}: {
+  label: string;
+  values: string[];
+  placeholder: string;
+  required?: boolean;
+  onChange: (values: string[]) => void;
+}) {
+  function updateAt(index: number, value: string) {
+    onChange(values.map((item, currentIndex) => (currentIndex === index ? value : item)));
+  }
+
+  function removeAt(index: number) {
+    onChange(values.length === 1 ? [""] : values.filter((_, currentIndex) => currentIndex !== index));
+  }
+
+  return (
+    <label>
+      {label}
+      <div className="url-list">
+        {values.map((value, index) => (
+          <div className="url-row" key={index}>
+            <input
+              required={required && index === 0}
+              placeholder={placeholder}
+              value={value}
+              onChange={(event) => updateAt(index, event.target.value)}
+            />
+            <button className="small icon-button" type="button" onClick={() => removeAt(index)} aria-label={`删除 ${label}`}>
+              -
+            </button>
+          </div>
+        ))}
+        <button className="small ghost-button" type="button" onClick={() => onChange([...values, ""])}>
+          添加一条
+        </button>
+      </div>
+    </label>
+  );
 }
 
 function AuthPanel() {
@@ -81,7 +161,7 @@ function AuthPanel() {
         <div className="brand-mark">SSO</div>
         <p className="eyebrow">统一登录中心</p>
         <h1>登录后即可访问内部应用。</h1>
-        <p className="lead">使用你的内部账号登录。登录成功后，已接入的应用会自动完成身份验证，无需重复输入密码。</p>
+        <p className="lead">使用内部账号登录。登录成功后，已接入的应用会自动完成身份验证，无需重复输入密码。</p>
         <div className="trust-card">
           <span>登录后返回</span>
           <strong>{returnTo}</strong>
@@ -126,33 +206,40 @@ function AuthPanel() {
 
 function AccountPage({ user }: { user: User }) {
   const [summary, setSummary] = useState<{ users: User[]; clients: Client[]; auditLogs: AuditLog[] } | null>(null);
-  const [clientForm, setClientForm] = useState({ name: "", redirectUri: "", origin: "" });
+  const [clientForm, setClientForm] = useState<ClientForm>(emptyClientForm);
   const [message, setMessage] = useState("");
+
+  async function refreshSummary() {
+    setSummary(await api<typeof summary>("/api/admin/summary"));
+  }
 
   useEffect(() => {
     if (user.role !== "ADMIN") return;
-    api<typeof summary>("/api/admin/summary").then(setSummary).catch((error) => setMessage(error.message));
+    refreshSummary().catch((error) => setMessage(error.message));
   }, [user.role]);
 
-  async function createClient(event: FormEvent) {
+  async function saveClient(event: FormEvent) {
     event.preventDefault();
-    const client = await api<Client>("/api/admin/clients", {
-      method: "POST",
-      body: JSON.stringify({
-        name: clientForm.name,
-        redirectUris: [clientForm.redirectUri],
-        allowedOrigins: [clientForm.origin],
-        postLogoutRedirectUris: [clientForm.origin + "/"]
-      })
+    const payload = {
+      name: clientForm.name,
+      redirectUris: compactUrls(clientForm.redirectUris),
+      allowedOrigins: compactUrls(clientForm.allowedOrigins),
+      postLogoutRedirectUris: compactUrls(clientForm.postLogoutRedirectUris),
+      isActive: clientForm.isActive
+    };
+    const editingClientId = clientForm.clientId;
+    const client = await api<Client>(editingClientId ? `/api/admin/clients/${encodeURIComponent(editingClientId)}` : "/api/admin/clients", {
+      method: clientForm.clientId ? "PATCH" : "POST",
+      body: JSON.stringify(payload)
     });
-    setMessage(`已创建 ${client.clientId}`);
-    const next = await api<typeof summary>("/api/admin/summary");
-    setSummary(next);
+    setMessage(editingClientId ? `已更新 ${editingClientId}` : `已创建 ${client.clientId}`);
+    setClientForm(emptyClientForm);
+    await refreshSummary();
   }
 
   async function toggleUser(target: User, isActive: boolean) {
     await api(`/api/admin/users/${target.id}`, { method: "PATCH", body: JSON.stringify({ isActive }) });
-    setSummary(await api<typeof summary>("/api/admin/summary"));
+    await refreshSummary();
   }
 
   return (
@@ -180,12 +267,37 @@ function AccountPage({ user }: { user: User }) {
       {user.role === "ADMIN" && summary && (
         <section className="admin-layout">
           <article className="admin-card">
-            <h2>创建 Client</h2>
-            <form onSubmit={createClient}>
+            <div className="card-heading">
+              <h2>{clientForm.clientId ? "编辑 Client" : "创建 Client"}</h2>
+              {clientForm.clientId && <button className="small" type="button" onClick={() => setClientForm(emptyClientForm)}>新建</button>}
+            </div>
+            <form onSubmit={saveClient}>
               <input required placeholder="应用名称" value={clientForm.name} onChange={(event) => setClientForm({ ...clientForm, name: event.target.value })} />
-              <input required placeholder="Redirect URI" value={clientForm.redirectUri} onChange={(event) => setClientForm({ ...clientForm, redirectUri: event.target.value })} />
-              <input required placeholder="Allowed Origin" value={clientForm.origin} onChange={(event) => setClientForm({ ...clientForm, origin: event.target.value })} />
-              <button className="primary">创建并生成接入信息</button>
+              <UrlListField
+                required
+                label="Redirect URI"
+                placeholder="https://app.example.com/callback"
+                values={clientForm.redirectUris}
+                onChange={(redirectUris) => setClientForm({ ...clientForm, redirectUris })}
+              />
+              <UrlListField
+                required
+                label="Allowed Origin"
+                placeholder="https://app.example.com"
+                values={clientForm.allowedOrigins}
+                onChange={(allowedOrigins) => setClientForm({ ...clientForm, allowedOrigins })}
+              />
+              <UrlListField
+                label="Logout Redirect URI"
+                placeholder="https://app.example.com/"
+                values={clientForm.postLogoutRedirectUris}
+                onChange={(postLogoutRedirectUris) => setClientForm({ ...clientForm, postLogoutRedirectUris })}
+              />
+              <label className="switch-row">
+                <input type="checkbox" checked={clientForm.isActive} onChange={(event) => setClientForm({ ...clientForm, isActive: event.target.checked })} />
+                启用 Client
+              </label>
+              <button className="primary">{clientForm.clientId ? "保存修改" : "创建并生成接入信息"}</button>
             </form>
             {message && <div className="success-box">{message}</div>}
           </article>
@@ -194,9 +306,15 @@ function AccountPage({ user }: { user: User }) {
             <h2>Clients</h2>
             <div className="list">
               {summary.clients.map((client) => (
-                <div className="list-row" key={client.clientId}>
-                  <div><strong>{client.name}</strong><small>{client.clientId}</small></div>
-                  <code>{client.redirectUris[0]}</code>
+                <div className="list-row client-row" key={client.clientId}>
+                  <div>
+                    <strong>{client.name}</strong>
+                    <small>{client.clientId} · {client.isActive ? "启用" : "停用"}</small>
+                    <div className="uri-stack">
+                      {client.redirectUris.map((uri) => <code key={uri}>{uri}</code>)}
+                    </div>
+                  </div>
+                  <button className="small" onClick={() => setClientForm(toClientForm(client))}>编辑</button>
                 </div>
               ))}
             </div>

@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { config, ssoCookieName } from "../config.js";
 import { prisma } from "../db.js";
-import { assertRedirectUri, createClient, createClientSchema, findActiveClient } from "../services/clientService.js";
+import { assertRedirectUri, createClient, createClientSchema, findActiveClient, updateClient, updateClientSchema } from "../services/clientService.js";
 import { addSeconds, createOpaqueToken, sha256Base64Url, sha256Hex } from "../services/crypto.js";
 import { clearSessionCookie, createSession, getSessionUser, requireUser, revokeSession, setSessionCookie } from "../services/sessionService.js";
 import { jwks, signAccessToken, signIdToken, verifyAccessToken } from "../services/tokenService.js";
@@ -213,6 +213,15 @@ export async function adminRoutes(app: FastifyInstance) {
     if (user.role !== "ADMIN") throw Object.assign(new Error("Forbidden"), { statusCode: 403 });
     const client = await createClient(createClientSchema.parse(request.body));
     await writeAuditLog({ actorUserId: user.id, action: "client.created", targetType: "client", targetId: client.clientId });
+    return client;
+  });
+
+  app.patch("/api/admin/clients/:clientId", async (request) => {
+    const user = await requireUser(request);
+    if (user.role !== "ADMIN") throw Object.assign(new Error("Forbidden"), { statusCode: 403 });
+    const params = z.object({ clientId: z.string().min(1) }).parse(request.params);
+    const client = await updateClient(params.clientId, updateClientSchema.parse(request.body));
+    await writeAuditLog({ actorUserId: user.id, action: "client.updated", targetType: "client", targetId: client.clientId });
     return client;
   });
 

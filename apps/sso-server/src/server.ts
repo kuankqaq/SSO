@@ -56,7 +56,13 @@ if (existsSync(ssoWebDist)) {
     prefix: "/"
   });
 
-  app.setNotFoundHandler((_request, reply) => {
+  app.setNotFoundHandler((request, reply) => {
+    const pathName = request.url.split("?")[0];
+    if (request.method !== "GET" || pathName.startsWith("/api/")) {
+      reply.status(404).send({ error: "Not found" });
+      return;
+    }
+
     reply.sendFile("index.html");
   });
 } else {
