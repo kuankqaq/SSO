@@ -2,6 +2,13 @@ node_modules/
 dist/
 storage/
 .env
-.env.local
+.env.*
+!.env.example
 *.log
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+.claude/settings.local.json
 .prisma/
