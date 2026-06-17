@@ -15,8 +15,8 @@ const authorizeSchema = z.object({
   response_type: z.literal("code"),
   scope: z.string().default("openid profile email"),
   state: z.string().min(1),
-  code_challenge: z.string().min(32),
-  code_challenge_method: z.literal("S256"),
+  code_challenge: z.string().min(32).optional(),
+  code_challenge_method: z.literal("S256").optional(),
   prompt: z.string().optional()
 });
 
@@ -25,7 +25,7 @@ const tokenSchema = z.object({
   code: z.string().min(1),
   client_id: z.string().min(1),
   redirect_uri: z.string().url(),
-  code_verifier: z.string().min(32)
+  code_verifier: z.string().min(32).optional()
 });
 
 function webUrl(path: string, params?: Record<string, string>) {
@@ -80,8 +80,8 @@ export async function oidcRoutes(app: FastifyInstance) {
         clientId: client.clientId,
         userId: user.id,
         redirectUri: query.redirect_uri,
-        codeChallenge: query.code_challenge,
-        codeChallengeMethod: query.code_challenge_method,
+        codeChallenge: query.code_challenge ?? "",
+        codeChallengeMethod: query.code_challenge_method ?? "",
         scope: query.scope,
         expiresAt: addSeconds(300)
       }
@@ -109,7 +109,7 @@ export async function oidcRoutes(app: FastifyInstance) {
     if (code.clientId !== client.clientId || code.redirectUri !== body.redirect_uri) {
       throw Object.assign(new Error("Authorization code mismatch"), { statusCode: 400 });
     }
-    if (sha256Base64Url(body.code_verifier) !== code.codeChallenge) {
+    if (code.codeChallenge && (!body.code_verifier || sha256Base64Url(body.code_verifier) !== code.codeChallenge)) {
       throw Object.assign(new Error("Invalid PKCE verifier"), { statusCode: 400 });
     }
 

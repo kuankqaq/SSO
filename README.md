@@ -62,7 +62,10 @@ SSO_SESSION_DAYS="7"
 SSO_JWT_PRIVATE_KEY_PATH="./storage/jwt-private-key.pem"
 SSO_JWT_PUBLIC_KEY_PATH="./storage/jwt-public-key.pem"
 REGISTRATION_ENABLED="true"
+PORT="6001"
 ```
+
+`PORT` 默认 `6001`，未设置时使用默认值。
 
 如果希望 seed 阶段创建管理员账号，设置：
 
@@ -178,13 +181,15 @@ POST /logout
 POST /login
 POST /register
 GET  /session
+GET  /health
 ```
 
 管理端点：
 
 ```text
 GET   /api/admin/summary
-POST  /api/admin/clients
+POST  /api/admin/clients/:clientId
+PATCH /api/admin/clients
 PATCH /api/admin/users/:id
 ```
 
@@ -262,8 +267,9 @@ http://0.0.0.0:6001/authorize?client_id=...&redirect_uri=...&response_type=code&
 
 ## 创建 Client
 
-管理员登录 SSO Web 后，在管理页创建 Client，填写：
+- Post Logout Redirect URI（可选），例如 `http://0.0.0.0:5174/`管理员登录 SSO Web 后，在管理页创建 Client，填写：
 
+。管理员也可通过 `PATCH /api/admin/clients/:clientId` 更新 Client 配置
 - 应用名称
 - Redirect URI，例如 `http://0.0.0.0:5174/callback`
 - Allowed Origin，例如 `http://0.0.0.0:5174`
@@ -283,7 +289,7 @@ post_logout_redirect_uri: http://0.0.0.0:5174/
 已实现：
 
 - 密码使用 argon2 哈希。
-- Session token、authorization code 入库前做 SHA-256 哈希。
+- Session ken、aut，默认每个 IP 60 秒内最多 12 次请求horization code 入库前做 SHA-256 哈希。
 - Authorization code 单次使用。
 - Authorization code 默认 5 分钟过期。
 - Access token / ID token 默认 15 分钟过期。

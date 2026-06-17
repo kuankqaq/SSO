@@ -6,6 +6,7 @@ import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
 import formbody from "@fastify/formbody";
 import fastifyStatic from "@fastify/static";
+import { ZodError } from "zod";
 import { config } from "./config.js";
 import { adminRoutes, authRoutes, oidcRoutes } from "./routes/oidc.js";
 
@@ -39,6 +40,17 @@ app.addHook("preHandler", async (request) => {
 });
 
 app.setErrorHandler((error, _request, reply) => {
+  if (error instanceof ZodError) {
+    reply.status(400).send({
+      error: "Invalid request",
+      issues: error.issues.map((issue) => ({
+        path: issue.path.join("."),
+        message: issue.message
+      }))
+    });
+    return;
+  }
+
   const statusCode = "statusCode" in error && typeof error.statusCode === "number" ? error.statusCode : 500;
   reply.status(statusCode).send({
     error: statusCode >= 500 ? "Internal server error" : error.message
